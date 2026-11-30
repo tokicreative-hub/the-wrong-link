@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Wrong Link — Interactive Gamebook</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter (clean body readability) & JetBrains Mono (subtle SF/app accents) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Base typography and smooth theme styling */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-mono-accent {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Subtle atmospheric grid background for the title screen & placeholders */
+    .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    /* Smooth scene fade-in animation */
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .scene-animate {
+      animation: fadeSlideIn 0.35s ease-out forwards;
+    }
+
+    /* Subtle pulse for active audio indicator */
+    @keyframes audioPulse {
+      0%, 100% { transform: scaleY(0.4); opacity: 0.6; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .eq-bar {
+      animation: audioPulse 0.8s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.15s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.3s; }
+
+    /* Subtle glitch animation for the NEXT app icon and system alert badges */
+    @keyframes subtleGlitch {
+      0%, 92%, 100% {
+        transform: translate(0, 0);
+        text-shadow: none;
+      }
+      94% {
+        transform: translate(-1.5px, 0.5px);
+        text-shadow: 1.5px 0 rgba(244, 63, 94, 0.8), -1.5px 0 rgba(16, 185, 129, 0.8);
+      }
+      96% {
+        transform: translate(1.5px, -0.5px);
+        text-shadow: -1.5px 0 rgba(244, 63, 94, 0.8), 1.5px 0 rgba(16, 185, 129, 0.8);
+      }
+      98% {
+        transform: translate(-0.5px, 0);
+        text-shadow: 1px 0 rgba(16, 185, 129, 0.6);
+      }
+    }
+
+    .glitch-accent {
+      animation: subtleGlitch 4.2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- =====================================================================
+       TOP NAVIGATION BAR (Visible during gameplay)
+  ====================================================================== -->
+  <header id="top-nav" class="hidden sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <!-- Left: Back button & Title -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button
+          id="btn-back"
+          type="button"
+          onclick="goBack()"
+          aria-label="Go back to previous scene"
+          class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-200 text-sm font-medium transition disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          <span>Back</span>
+        </button>
+
+        <button
+          type="button"
+          onclick="showTitleScreen()"
+          class="hidden sm:inline-block truncate text-sm font-semibold text-slate-400 hover:text-slate-200 transition pl-1"
+          title="Return to Title Screen"
+        >
+          The Wrong Link
+        </button>
+      </div>
+
+      <!-- Right: Endings Collection & Restart -->
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          onclick="openEndingsModal()"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-200 text-sm font-medium transition"
+        >
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+          </svg>
+          <span class="hidden xs:inline">Endings</span>
+          <span id="nav-endings-count" class="font-mono-accent text-xs px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            0/7
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onclick="restartGame()"
+          aria-label="Restart from Sec. 1"
+          title="Restart from Sec. 1"
+          class="inline-flex items-center justify-center p-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-300 hover:text-white transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN CONTAINER
+  ====================================================================== -->
+  <main class="max-w-xl mx-auto px-4 py-6 sm:py-8">
+
+    <!-- ===================================================================
+         TITLE SCREEN
+    ==================================================================== -->
+    <section id="title-screen" class="scene-animate min-h-[82vh] flex flex-col justify-center">
+      <div class="relative overflow-hidden rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl p-6 sm:p-10 bg-grid-pattern">
+        <!-- Subtle atmospheric glow -->
+        <div class="pointer-events-none absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-500/10 blur-3xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 -left-24 w-56 h-56 rounded-full bg-rose-500/10 blur-3xl"></div>
+
+        <!-- App Icon Badge ("NEXT") -->
+        <div class="relative flex flex-col items-center text-center">
+          <div class="w-20 h-20 rounded-2xl bg-black border border-slate-700 shadow-lg shadow-black/60 flex items-center justify-center mb-6 ring-1 ring-emerald-400/20">
+            <span class="font-mono-accent text-white font-bold tracking-widest text-lg glitch-accent">NEXT</span>
+          </div>
+
+          <span class="font-mono-accent text-xs uppercase tracking-[0.2em] text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 rounded-full mb-4">
+            Interactive Gamebook • CEFR A1+
+          </span>
+
+          <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-white mb-3">
+            The Wrong Link
+          </h1>
+
+          <p class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-md mb-8">
+            A rainy Monday morning. One strange university email. One black app you cannot delete.
+          </p>
+
+          <!-- Primary CTA -->
+          <button
+            type="button"
+            onclick="startGame()"
+            class="w-full sm:w-auto min-w-[240px] inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-lg shadow-lg shadow-emerald-950/50 transition"
+          >
+            <span>Start Reading</span>
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+
+          <!-- Endings Progress Button on Title Screen -->
+          <button
+            type="button"
+            onclick="openEndingsModal()"
+            class="mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-800/80 border border-slate-800 text-slate-300 text-sm font-medium transition"
+          >
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+            </svg>
+            <span>Endings Collected:</span>
+            <span id="title-endings-count" class="font-mono-accent font-bold text-emerald-300">0 / 7</span>
+          </button>
+
+          <!-- Quick Learner Tips -->
+          <div class="mt-8 pt-6 border-t border-slate-800/80 w-full grid grid-cols-1 sm:grid-cols-3 gap-3 text-left text-xs text-slate-400">
+            <div class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/50 border border-slate-800/60">
+              <span class="text-emerald-400 font-bold text-sm">01</span>
+              <span>Read each short scene and tap a choice to decide Maya's next move.</span>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/50 border border-slate-800/60">
+              <span class="text-emerald-400 font-bold text-sm">02</span>
+              <span>Use the <strong class="text-slate-200">Audio Bar</strong> to listen in English at your own speed.</span>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/50 border border-slate-800/60">
+              <span class="text-emerald-400 font-bold text-sm">03</span>
+              <span>Try to discover all <strong class="text-slate-200">3 Main Endings</strong> and <strong class="text-slate-200">4 Bad Ends</strong>!</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SCENE VIEW (Dynamically populated by JavaScript)
+    ==================================================================== -->
+    <article id="scene-screen" class="hidden">
+      <div id="scene-card" class="rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl overflow-hidden transition-colors">
+
+        <!-- Scene Header Badge & Title -->
+        <div id="scene-header" class="px-5 pt-5 pb-4 sm:px-7 sm:pt-6 border-b border-slate-800/80">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <span id="scene-badge" class="font-mono-accent text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 border border-slate-700">
+              SEC. 1
+            </span>
+            <span id="scene-subtitle" class="hidden font-mono-accent text-xs font-semibold px-2.5 py-1 rounded-lg"></span>
+          </div>
+          <h2 id="scene-title" class="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            Sec. 1: The Email
+          </h2>
+        </div>
+
+        <!-- 4:3 Illustration Area with Smart Fallback -->
+        <div class="px-5 pt-5 sm:px-7">
+          <div class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner">
+            <!-- Actual Illustration Image -->
+            <img
+              id="scene-image"
+              src=""
+              alt="Scene illustration"
+              class="w-full h-full object-cover transition-opacity duration-300"
+            />
+
+            <!-- Atmospheric Fallback Card (Shown automatically if image file is missing) -->
+            <div
+              id="image-fallback"
+              class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950 bg-grid-pattern"
+            >
+              <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center justify-center mb-3 text-slate-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <p class="font-mono-accent text-xs sm:text-sm text-slate-300 font-medium mb-1" id="fallback-filename">
+                Illustration: images/sec1.jpeg
+              </p>
+              <p class="text-xs text-slate-500 max-w-xs">
+                Place the illustration file (.jpeg, .jpg, or .png) in the images folder to display it here.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- English Audio Read-Aloud Bar (Web Speech API) -->
+        <div id="audio-bar" class="px-5 pt-4 sm:px-7">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800">
+            <!-- Play/Pause & Stop Controls -->
+            <div class="flex items-center gap-2">
+              <button
+                id="btn-audio-play"
+                type="button"
+                onclick="toggleSpeech()"
+                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 border border-emerald-500/35 text-emerald-300 text-sm font-semibold transition"
+              >
+                <span id="audio-play-icon">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                </span>
+                <span id="audio-play-label">Listen</span>
+              </button>
+
+              <button
+                id="btn-audio-stop"
+                type="button"
+                onclick="stopSpeech()"
+                disabled
+                aria-label="Stop reading aloud"
+                class="inline-flex items-center justify-center p-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-300 transition disabled:opacity-35 disabled:pointer-events-none"
+              >
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <rect x="6" y="6" width="12" height="12" rx="1.5" />
+                </svg>
+              </button>
+
+              <!-- Speaking Indicator -->
+              <div id="audio-eq" class="hidden items-end gap-0.5 h-4 px-1" aria-hidden="true">
+                <span class="eq-bar w-1 h-full bg-emerald-400 rounded-full"></span>
+                <span class="eq-bar w-1 h-full bg-emerald-400 rounded-full"></span>
+                <span class="eq-bar w-1 h-full bg-emerald-400 rounded-full"></span>
+              </div>
+            </div>
+
+            <!-- Speed Toggle (0.75x Slow / 0.9x Normal / 1.05x Fast) -->
+            <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800" role="group" aria-label="Reading speed">
+              <button
+                type="button"
+                data-speed="0.75"
+                onclick="setSpeechRate(0.75)"
+                class="speed-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition"
+              >
+                0.75x <span class="hidden sm:inline">Slow</span>
+              </button>
+              <button
+                type="button"
+                data-speed="0.9"
+                onclick="setSpeechRate(0.9)"
+                class="speed-btn px-2 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-emerald-300 transition"
+              >
+                0.9x <span class="hidden sm:inline">Normal</span>
+              </button>
+              <button
+                type="button"
+                data-speed="1.05"
+                onclick="setSpeechRate(1.05)"
+                class="speed-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition"
+              >
+                1.05x <span class="hidden sm:inline">Fast</span>
+              </button>
+            </div>
+          </div>
+          <p id="audio-unsupported-msg" class="hidden mt-1.5 text-xs text-slate-500 px-1">
+            Audio read-aloud is not supported in this browser.
+          </p>
+        </div>
+
+        <!-- Story Body Text -->
+        <div id="scene-text" class="px-5 py-5 sm:px-7 sm:py-6 space-y-4 text-[17px] sm:text-[18px] leading-[1.75] text-slate-100">
+          <!-- Paragraphs injected by JS -->
+        </div>
+
+        <!-- Choices Section -->
+        <div id="choices-container" class="px-5 pb-6 pt-2 sm:px-7 sm:pb-8">
+          <p id="scene-question" class="text-sm font-bold uppercase tracking-wider text-emerald-400 mb-3">
+            What does Maya do?
+          </p>
+          <div id="choices-list" class="space-y-3">
+            <!-- Choice buttons injected by JS -->
+          </div>
+        </div>
+
+      </div>
+    </article>
+
+    <!-- Footer Note -->
+    <footer class="mt-8 text-center text-xs text-slate-600">
+      <p>The Wrong Link • Interactive English Reading Project</p>
+    </footer>
+  </main>
+
+  <!-- =====================================================================
+       ENDINGS COLLECTION MODAL
+  ====================================================================== -->
+  <div
+    id="endings-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+  >
+    <div class="w-full max-w-md max-h-[85vh] flex flex-col rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden scene-animate">
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 id="modal-title" class="text-lg font-bold text-white">Endings Collection</h3>
+          <p id="modal-progress-text" class="text-xs text-slate-400 mt-0.5">0 of 7 endings unlocked</p>
+        </div>
+        <button
+          type="button"
+          onclick="closeEndingsModal()"
+          aria-label="Close modal"
+          class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Content -->
+      <div class="p-5 overflow-y-auto space-y-5">
+        <!-- Main Endings -->
+        <div>
+          <h4 class="font-mono-accent text-xs uppercase tracking-wider text-emerald-400 mb-2.5">
+            Main Endings (3)
+          </h4>
+          <div id="modal-main-endings" class="space-y-2">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Bad Ends -->
+        <div>
+          <h4 class="font-mono-accent text-xs uppercase tracking-wider text-rose-400 mb-2.5">
+            Bad Ends (4)
+          </h4>
+          <div id="modal-bad-endings" class="space-y-2">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer (In-app Reset Progress without native confirm()) -->
+      <div class="px-6 py-4 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between gap-3">
+        <div id="reset-progress-default" class="w-full flex items-center justify-between">
+          <button
+            type="button"
+            onclick="showResetConfirm()"
+            class="text-xs text-slate-500 hover:text-rose-400 transition"
+          >
+            Reset Collection
+          </button>
+          <button
+            type="button"
+            onclick="closeEndingsModal()"
+            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-white transition"
+          >
+            Close
+          </button>
+        </div>
+
+        <div id="reset-progress-confirm" class="hidden w-full flex items-center justify-between gap-2">
+          <span class="text-xs text-rose-300 font-medium">Clear all saved endings?</span>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              onclick="hideResetConfirm()"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onclick="confirmResetProgress()"
+              class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition"
+            >
+              Yes, Reset
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Toast Notification (Shown when unlocking a new ending) -->
+  <div
+    id="unlock-toast"
+    class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-4 transition-all duration-300"
+  >
+    <div class="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 border border-emerald-500/50 shadow-xl shadow-black/60 text-sm font-semibold text-emerald-300 whitespace-nowrap">
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="unlock-toast-text">New Ending Unlocked!</span>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       APPLICATION SCRIPT
+  ====================================================================== -->
+  <script>
+    /* =====================================================================
+       1. CENTRALIZED STORY DATA (Easy to edit text, choices, or image paths)
+       ---------------------------------------------------------------------
+       - To add illustrations, save your images in an "images/" folder next
+         to this HTML file using the filenames below (e.g., images/sec1.jpeg).
+       - Smart fallback automatically checks .jpeg -> .jpg -> .png.
+       - Use "\n\n" inside `text` to start a new paragraph.
+    ===================================================================== */
+    const STORY_DATA = {
+      sec1: {
+        badge: "SEC. 1",
+        title: "Sec. 1: The Email",
+        image: "images/sec1.jpeg",
+        text:
+          'It is 8:30 on a rainy Monday morning. Maya is walking to her university. Her phone buzzes. It is an email from the school: "Room Change for Class 1. Click here."\n\n' +
+          'Maya is late, so she taps the link quickly. The screen goes black for three seconds. Then, a new app appears. Its icon is completely black with white letters: NEXT.\n\n' +
+          'She tries to delete it, but it will not move. Suddenly, the app opens by itself.',
+        question: "What does Maya do?",
+        choices: [
+          { label: "A", text: "Put the phone in her bag and run to class.", next: "sec2" },
+          { label: "B", text: "Stop and show the strange app to her friend Ken.", next: "sec3" }
+        ]
+      },
+
+      sec2: {
+        badge: "SEC. 2",
+        title: "Sec. 2: The Prediction",
+        image: "images/sec2.jpeg",
+        text:
+          'Maya puts her phone in her bag and runs. She does not want to be late.\n\n' +
+          'Buzz. Her phone vibrates again. She stops and looks at the screen. There is a short message from NEXT:\n' +
+          '"In five seconds, a man with a red umbrella will fall."\n\n' +
+          '"What?" Maya thinks. It makes no sense. Without thinking, she looks up and looks around the street.\n\n' +
+          'Right across the road, a man with a bright red umbrella slips on the wet ground and falls down! Maya freezes. Her heart beats fast. How did the app know?',
+        question: "What does Maya do next?",
+        choices: [
+          { label: "A", text: "Walk fast to the classroom building.", next: "sec4" },
+          { label: "B", text: "Look around to see if someone is watching her, then go to class.", next: "sec4" }
+        ]
+      },
+
+      sec3: {
+        badge: "SEC. 3",
+        title: "Sec. 3: Static",
+        image: "images/sec3.jpeg",
+        text:
+          'Maya sees her friend Ken near the university gate.\n' +
+          '"Hey, Ken! Look at this," she says. She shows him the black icon. "Do you know this app?"\n\n' +
+          'Ken laughs. "No, I don\'t. It\'s just a joke app. Don\'t worry."\n' +
+          '"But I cannot delete it," Maya says.\n\n' +
+          'Suddenly, Ken\'s phone buzzes in his hand. For one second, his screen is full of gray lines, like a broken TV. Ken blinks. "That\'s strange." Then he waves and walks away. Maya\'s hands feel cold.',
+        question: "What does Maya do next?",
+        choices: [
+          { label: "A", text: "Go to her classroom alone.", next: "sec4" },
+          { label: "B", text: "Check the NEXT app again while walking to class.", next: "sec4" }
+        ]
+      },
+
+      sec4: {
+        badge: "SEC. 4",
+        title: "Sec. 4: Room 302",
+        image: "images/sec4.jpeg",
+        text:
+          'Maya enters Room 302. Professor Sato is standing at the whiteboard.\n' +
+          '"Good morning, class. Open your books to page ten," he says. He drops his chalk, picks it up, and writes Unit 1 on the board.\n\n' +
+          'Then, he stops. He walks back to his desk.\n' +
+          '"Good morning, class. Open your books to page ten," he says again. He drops his chalk, picks it up, and writes Unit 1 in the exact same way.\n\n' +
+          'Nobody else looks surprised. All the students are looking down at their desks.\n' +
+          'Maya\'s phone buzzes. NEXT shows a red message: "ERROR FOUND. Check the room."',
+        question: "What does Maya do?",
+        choices: [
+          { label: "A", text: "Walk up to Professor Sato and talk to him.", next: "sec5" },
+          { label: "B", text: "Stay at her seat and tap the red message on NEXT.", next: "sec6" }
+        ]
+      },
+
+      sec5: {
+        badge: "SEC. 5",
+        title: "Sec. 5: Contact",
+        image: "images/sec5.jpeg",
+        text:
+          'Maya walks slowly to the front of the room. Professor Sato is starting his third loop.\n' +
+          '"Excuse me, Professor?" Maya says. He does not answer.\n\n' +
+          'She reaches out and touches his shoulder. Zzzzt!\n' +
+          'For one second, her hand goes right through his jacket. His body turns into gray lines, like the noise on Ken\'s phone! Maya gasps and runs out of the classroom.',
+        question: "What does Maya do in the hallway?",
+        choices: [
+          { label: "A", text: "Run straight toward the front gate to leave the school.", next: "bad1" },
+          { label: "B", text: "Hide behind a corner and look around carefully.", next: "sec7" }
+        ]
+      },
+
+      bad1: {
+        badge: "BAD END 1",
+        title: "BAD END 1: Edge of the World",
+        type: "bad",
+        endingId: "bad1",
+        image: "images/bad1.jpeg",
+        text:
+          'Maya runs down the stairs and toward the front gate. She just wants to go home.\n\n' +
+          'When she reaches the gate, she stops in shock. The street outside is gone. There is only a giant gray wall, like an unfinished computer picture.\n' +
+          'Behind her, footsteps echo. Three men in black suits block the door. "System error caught," they say together. Everything fades to gray.',
+        question: "Try another choice:",
+        choices: [
+          { label: "↺", text: "Go back to Sec. 5 and choose again", next: "sec5", isRetry: true }
+        ]
+      },
+
+      sec6: {
+        badge: "SEC. 6",
+        title: "Sec. 6: System Alert",
+        image: "images/sec6.jpeg",
+        text:
+          'Maya stays in her chair and taps the red message. A black screen opens with white text:\n' +
+          '"SYSTEM ALERT: World Version 2.0 update in 15 minutes. Old data will be deleted."\n\n' +
+          '"World update? Old data?" Maya whispers. Her hands start to shake.\n' +
+          'She looks out the window. Outside, a bird is frozen in the middle of the sky. It is not moving at all. Maya grabs her bag and opens the classroom door.',
+        question: "What does Maya do?",
+        choices: [
+          { label: "A", text: 'Shout "Ken!" loudly and run into the hallway.', next: "bad2" },
+          { label: "B", text: "Stay quiet and step carefully into the hallway.", next: "sec7" }
+        ]
+      },
+
+      bad2: {
+        badge: "BAD END 2",
+        title: "BAD END 2: Caught by the System",
+        type: "bad",
+        endingId: "bad2",
+        image: "images/bad2.jpeg",
+        text:
+          '"Ken! Where are you?" Maya shouts. Her voice is very loud in the empty hall.\n\n' +
+          'Suddenly, three men in black suits appear right in front of her. They have the exact same face.\n' +
+          '"Error found," they say in the same voice. One man touches Maya\'s phone. The screen turns completely white.\n\n' +
+          'Maya cannot move. Her body feels heavy, and the hallway turns into gray lines. "Old data deleted," a cold voice says. Everything goes dark.',
+        question: "Try another choice:",
+        choices: [
+          { label: "↺", text: "Go back to Sec. 6 and choose again", next: "sec6", isRetry: true }
+        ]
+      },
+
+      sec7: {
+        badge: "SEC. 7",
+        title: "Sec. 7: The Admins",
+        image: "images/sec7.jpeg",
+        text:
+          'The hallway is quiet. At the end of the hall, three men in black suits are standing together.\n' +
+          'Maya looks closely. They have the exact same face, the same hair, and the same glasses.\n\n' +
+          'Suddenly, all three men turn their heads toward Maya at the same time. They take out black phones.\n' +
+          'Maya\'s phone vibrates hard: "WARNING! Admins found you. RUN!"\n' +
+          'The three men start walking toward her—fast.',
+        question: "Where does Maya run?",
+        choices: [
+          { label: "A", text: "Run up the stairs to the roof.", next: "sec8" },
+          { label: "B", text: "Run down the stairs to the basement computer room.", next: "sec9" }
+        ]
+      },
+
+      sec8: {
+        badge: "SEC. 8",
+        title: "Sec. 8: The Broken Sky",
+        image: "images/sec8.jpeg",
+        text:
+          'Maya runs up the stairs and pushes open the roof door. She stops and looks up.\n' +
+          'Half of the sky is blue, but the other half is full of gray grid lines. There is no wind and no sound.\n\n' +
+          'Suddenly, her phone rings. The screen says: "Incoming Call: Mom."\n' +
+          'Maya\'s hands shake. Should she answer it?',
+        question: "What does Maya do?",
+        choices: [
+          { label: "A", text: "Answer the phone and ask Mom for help.", next: "bad3" },
+          { label: "B", text: "Do not answer. Open the NEXT app instead.", next: "sec10" }
+        ]
+      },
+
+      bad3: {
+        badge: "BAD END 3",
+        title: "BAD END 3: The Trap Call",
+        type: "bad",
+        endingId: "bad3",
+        image: "images/bad3.jpeg",
+        text:
+          'Maya taps the green button. "Mom! Something crazy is happening at school!"\n\n' +
+          'There is silence for two seconds. Then, a cold robot voice speaks: "Location found."\n' +
+          'The roof door bursts open. The three men in black suits walk out. "Thank you for answering," one says. Maya\'s phone turns white, and the world disappears.',
+        question: "Try another choice:",
+        choices: [
+          { label: "↺", text: "Go back to Sec. 8 and choose again", next: "sec8", isRetry: true }
+        ]
+      },
+
+      sec9: {
+        badge: "SEC. 9",
+        title: "Sec. 9: Test Data 042",
+        image: "images/sec9.jpeg",
+        text:
+          'Maya runs down to the dark basement computer room. Dozens of screens are glowing. On one screen, she sees a list of names: "Maya - Test Data 042."\n\n' +
+          'Suddenly, the door opens. It is Ken! "Maya! You got the email too?" he whispers.\n' +
+          'They see a big red switch on the main machine: EMERGENCY POWER OFF.',
+        question: "What do Maya and Ken do?",
+        choices: [
+          { label: "A", text: "Pull the red switch right away to stop everything.", next: "bad4" },
+          { label: "B", text: "Connect Maya's phone to the main computer first.", next: "sec11" }
+        ]
+      },
+
+      bad4: {
+        badge: "BAD END 4",
+        title: "BAD END 4: Power Off",
+        type: "bad",
+        endingId: "bad4",
+        image: "images/bad4.jpeg",
+        text:
+          '"Let\'s turn it off!" Maya says. She pulls the big red switch down.\n\n' +
+          'All the screens go black at once. The room becomes completely dark and silent.\n' +
+          '"Did it work?" Ken asks. His voice sounds strange. Maya looks at Ken—his body is turning into gray dust. Turning off the power erased all the data in the room, including them!',
+        question: "Try another choice:",
+        choices: [
+          { label: "↺", text: "Go back to Sec. 9 and choose again", next: "sec9", isRetry: true }
+        ]
+      },
+
+      sec10: {
+        badge: "SEC. 10",
+        title: "Sec. 10: Final Choice",
+        image: "images/sec10.jpeg",
+        text:
+          'Maya lets the phone ring and opens NEXT. A timer on the screen shows: 00:30.\n' +
+          'Two big buttons appear: [UPDATE] and [RESET].\n\n' +
+          'A message says: "UPDATE shows the real world. RESET erases your memory and returns you to 8:00 AM."\n' +
+          'The heavy roof door starts to shake. Someone is trying to open it!',
+        question: "Which button does Maya press?",
+        choices: [
+          { label: "A", text: "Press [UPDATE] to see the truth.", next: "sec12" },
+          { label: "B", text: "Press [RESET] to go back to normal life.", next: "sec13" }
+        ]
+      },
+
+      sec11: {
+        badge: "SEC. 11",
+        title: "Sec. 11: Master Key",
+        image: "images/sec11.jpeg",
+        text:
+          'Maya plugs her phone into the computer. NEXT flashes green on the big screen!\n' +
+          'Ken looks at the monitor. "Amazing! Your app is a master key. We can freeze the update, or we can reset everything and forget this happened!"\n\n' +
+          'BANG! BANG! The black-suited men are hitting the door.',
+        question: "What do they choose?",
+        choices: [
+          { label: "A", text: "Press [FREEZE] and run outside together.", next: "sec14" },
+          { label: "B", text: "Press [RESET] to forget everything.", next: "sec13" }
+        ]
+      },
+
+      sec12: {
+        badge: "ENDING A",
+        title: "ENDING A: Awakening to Reality",
+        subtitle: "True End 1",
+        type: "true",
+        endingId: "endA",
+        image: "images/sec12.jpeg",
+        text:
+          'Maya takes a deep breath and presses [UPDATE].\n' +
+          'Bright white light fills the roof. The gray sky breaks like glass, and everything fades away.\n\n' +
+          'Maya opens her eyes. She is sitting in a clean white chair in a quiet lab. A woman in a white coat smiles at her.\n' +
+          '"Welcome back, Maya. You noticed the errors in our simulation. You passed the test."\n' +
+          'Maya looks at her hands. For the first time, she is awake in the real world.',
+        question: "Story Complete — Explore another path:",
+        choices: [
+          { label: "↻", text: "Play Again from Sec. 1", next: "sec1", isRestart: true }
+        ]
+      },
+
+      sec13: {
+        badge: "ENDING B",
+        title: "ENDING B: Endless Monday",
+        subtitle: "Normal End",
+        type: "normal",
+        endingId: "endB",
+        image: "images/sec13.jpeg",
+        text:
+          'Maya presses [RESET]. Everything goes dark.\n\n' +
+          'Beep, beep, beep. Maya wakes up in her bed. It is 7:30 on a sunny Monday morning. The black app is gone from her phone.\n' +
+          '"It was just a bad dream," she smiles. She walks to her university.\n\n' +
+          'At 8:30, her phone buzzes. It is an email from the school: "Room Change for Class 1. Click here."',
+        question: "Story Complete — Explore another path:",
+        choices: [
+          { label: "↻", text: "Play Again from Sec. 1", next: "sec1", isRestart: true }
+        ]
+      },
+
+      sec14: {
+        badge: "ENDING C",
+        title: "ENDING C: Free in a Frozen World",
+        subtitle: "True End 2",
+        type: "true",
+        endingId: "endC",
+        image: "images/sec14.jpeg",
+        text:
+          'Maya and Ken press [FREEZE]. A loud BANG echoes across the campus, followed by total silence.\n\n' +
+          'They run outside. The three men in black suits are frozen like statues. Raindrops are hanging in the air, not moving at all.\n' +
+          'Ken laughs in amazement. "The update stopped! Only we can move."\n' +
+          'Maya looks at the NEXT app. A map appears with a blinking green dot: EXIT. "Come on, Ken. Let\'s find the way out."',
+        question: "Story Complete — Explore another path:",
+        choices: [
+          { label: "↻", text: "Play Again from Sec. 1", next: "sec1", isRestart: true }
+        ]
+      }
+    };
+
+    /* =====================================================================
+       2. ENDINGS CATALOG (For the Collection Modal)
+    ===================================================================== */
+    const ENDINGS_CATALOG = [
+      { id: "endA", group: "main", title: "ENDING A: Awakening to Reality", subtitle: "True End 1", style: "true" },
+      { id: "endB", group: "main", title: "ENDING B: Endless Monday", subtitle: "Normal End", style: "normal" },
+      { id: "endC", group: "main", title: "ENDING C: Free in a Frozen World", subtitle: "True End 2", style: "true" },
+      { id: "bad1", group: "bad",  title: "BAD END 1: Edge of the World", subtitle: "From Sec. 5", style: "bad" },
+      { id: "bad2", group: "bad",  title: "BAD END 2: Caught by the System", subtitle: "From Sec. 6", style: "bad" },
+      { id: "bad3", group: "bad",  title: "BAD END 3: The Trap Call", subtitle: "From Sec. 8", style: "bad" },
+      { id: "bad4", group: "bad",  title: "BAD END 4: Power Off", subtitle: "From Sec. 9", style: "bad" }
+    ];
+
+    /* =====================================================================
+       3. APPLICATION STATE & SAFE STORAGE
+    ===================================================================== */
+    const STORAGE_KEY = "the_wrong_link_unlocked_endings_v1";
+    let currentSceneId = null;
+    let historyStack = [];
+    let unlockedEndings = new Set();
+
+    // Audio / Web Speech API state
+    const speechSupported = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+    let speechRate = 0.9; // Default 0.9x (comfortable for CEFR A1+ learners)
+    let isSpeaking = false;
+    let isPaused = false;
+    let preferredVoice = null;
+    let toastTimer = null;
+    let imageLoadToken = 0;
+
+    /**
+     * Safely load unlocked endings from localStorage (handles sandboxed iframes like Google Sites).
+     */
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            unlockedEndings = new Set(parsed);
+          }
+        }
+      } catch (err) {
+        // Storage may be blocked in restricted iframe contexts; continue with in-memory Set.
+        console.warn("LocalStorage unavailable, using session memory.", err);
+      }
+      updateEndingsCounters();
+    }
+
+    /**
+     * Safely save unlocked endings to localStorage.
+     */
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(unlockedEndings)));
+      } catch (err) {
+        console.warn("Could not persist progress to LocalStorage.", err);
+      }
+      updateEndingsCounters();
+    }
+
+    function updateEndingsCounters() {
+      const count = unlockedEndings.size;
+      const total = ENDINGS_CATALOG.length;
+      document.getElementById("nav-endings-count").textContent = `${count}/${total}`;
+      document.getElementById("title-endings-count").textContent = `${count} / ${total}`;
+    }
+
+    /* =====================================================================
+       4. WEB SPEECH API (ENGLISH READ-ALOUD)
+    ===================================================================== */
+    function initVoices() {
+      if (!speechSupported) {
+        document.getElementById("btn-audio-play").disabled = true;
+        document.getElementById("audio-unsupported-msg").classList.remove("hidden");
+        return;
+      }
+
+      const pickVoice = () => {
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices || !voices.length) return;
+
+        // Prioritize clear en-US or en-GB voices
+        preferredVoice =
+          voices.find(v => v.lang === "en-US" && /Google|Samantha|Natural|Alex/i.test(v.name)) ||
+          voices.find(v => v.lang === "en-US") ||
+          voices.find(v => v.lang === "en-GB") ||
+          voices.find(v => v.lang && v.lang.toLowerCase().startsWith("en")) ||
+          null;
+      };
+
+      pickVoice();
+      if (typeof window.speechSynthesis.onvoiceschanged !== "undefined") {
+        window.speechSynthesis.onvoiceschanged = pickVoice;
+      }
+    }
+
+    function updateAudioUI() {
+      const playIcon = document.getElementById("audio-play-icon");
+      const playLabel = document.getElementById("audio-play-label");
+      const stopBtn = document.getElementById("btn-audio-stop");
+      const eq = document.getElementById("audio-eq");
+
+      if (isSpeaking && !isPaused) {
+        playIcon.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>`;
+        playLabel.textContent = "Pause";
+        stopBtn.disabled = false;
+        eq.classList.remove("hidden");
+        eq.classList.add("flex");
+      } else if (isSpeaking && isPaused) {
+        playIcon.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
+        playLabel.textContent = "Resume";
+        stopBtn.disabled = false;
+        eq.classList.add("hidden");
+        eq.classList.remove("flex");
+      } else {
+        playIcon.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
+        playLabel.textContent = "Listen";
+        stopBtn.disabled = true;
+        eq.classList.add("hidden");
+        eq.classList.remove("flex");
+      }
+    }
+
+    function stopSpeech() {
+      if (!speechSupported) return;
+      try {
+        window.speechSynthesis.cancel();
+      } catch (err) {
+        console.warn("Speech cancel error:", err);
+      }
+      isSpeaking = false;
+      isPaused = false;
+      updateAudioUI();
+    }
+
+    function startSpeechForCurrentScene() {
+      if (!speechSupported || !currentSceneId) return;
+      const scene = STORY_DATA[currentSceneId];
+      if (!scene) return;
+
+      stopSpeech();
+
+      // Clean up bracketed button labels for smoother speech synthesis
+      const spokenText = scene.text.replace(/\[([^\]]+)\]/g, "$1");
+
+      try {
+        const utterance = new SpeechSynthesisUtterance(spokenText);
+        utterance.lang = preferredVoice ? preferredVoice.lang : "en-US";
+        if (preferredVoice) utterance.voice = preferredVoice;
+        utterance.rate = speechRate;
+        utterance.pitch = 1.0;
+
+        utterance.onstart = () => {
+          isSpeaking = true;
+          isPaused = false;
+          updateAudioUI();
+        };
+
+        utterance.onend = () => {
+          isSpeaking = false;
+          isPaused = false;
+          updateAudioUI();
+        };
+
+        utterance.onerror = () => {
+          isSpeaking = false;
+          isPaused = false;
+          updateAudioUI();
+        };
+
+        window.speechSynthesis.speak(utterance);
+        // Set optimistic state for mobile browsers where onstart may fire slightly delayed
+        isSpeaking = true;
+        isPaused = false;
+        updateAudioUI();
+      } catch (err) {
+        console.warn("Speech synthesis error:", err);
+        stopSpeech();
+      }
+    }
+
+    function toggleSpeech() {
+      if (!speechSupported) return;
+
+      if (!isSpeaking) {
+        startSpeechForCurrentScene();
+      } else if (!isPaused) {
+        try {
+          window.speechSynthesis.pause();
+          isPaused = true;
+          updateAudioUI();
+        } catch (err) {
+          stopSpeech();
+        }
+      } else {
+        try {
+          window.speechSynthesis.resume();
+          isPaused = false;
+          updateAudioUI();
+        } catch (err) {
+          startSpeechForCurrentScene();
+        }
+      }
+    }
+
+    function setSpeechRate(rate) {
+      speechRate = rate;
+
+      // Update active speed button styling
+      document.querySelectorAll(".speed-btn").forEach(btn => {
+        const btnRate = parseFloat(btn.getAttribute("data-speed"));
+        if (btnRate === rate) {
+          btn.className = "speed-btn px-2 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-emerald-300 transition";
+        } else {
+          btn.className = "speed-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition";
+        }
+      });
+
+      // If currently playing, restart with the new speed immediately
+      if (isSpeaking && !isPaused) {
+        startSpeechForCurrentScene();
+      }
+    }
+
+    /* =====================================================================
+       5. NAVIGATION & SCENE RENDERING
+    ===================================================================== */
+    function showTitleScreen() {
+      stopSpeech();
+      currentSceneId = null;
+      historyStack = [];
+      document.getElementById("top-nav").classList.add("hidden");
+      document.getElementById("scene-screen").classList.add("hidden");
+      document.getElementById("title-screen").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function startGame() {
+      historyStack = [];
+      document.getElementById("title-screen").classList.add("hidden");
+      document.getElementById("top-nav").classList.remove("hidden");
+      document.getElementById("scene-screen").classList.remove("hidden");
+      goToScene("sec1", false);
+    }
+
+    function restartGame() {
+      stopSpeech();
+      historyStack = [];
+      goToScene("sec1", false);
+    }
+
+    function goBack() {
+      if (historyStack.length === 0) return;
+      const previousId = historyStack.pop();
+      goToScene(previousId, false);
+    }
+
+    function goToScene(sceneId, pushHistory = true) {
+      const scene = STORY_DATA[sceneId];
+      if (!scene) return;
+
+      // Always stop audio when switching scenes
+      stopSpeech();
+
+      if (pushHistory && currentSceneId) {
+        historyStack.push(currentSceneId);
+      }
+
+      currentSceneId = sceneId;
+      renderScene(scene);
+
+      // Unlock ending if this scene is a Bad End or Main Ending
+      if (scene.endingId && !unlockedEndings.has(scene.endingId)) {
+        unlockedEndings.add(scene.endingId);
+        saveProgress();
+        showUnlockToast(`Unlocked: ${scene.badge}`);
+      }
+
+      // Update Back button disabled state
+      document.getElementById("btn-back").disabled = historyStack.length === 0;
+
+      // Scroll smoothly to top for mobile readability
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function renderScene(scene) {
+      const card = document.getElementById("scene-card");
+      const badge = document.getElementById("scene-badge");
+      const subtitle = document.getElementById("scene-subtitle");
+      const title = document.getElementById("scene-title");
+      const question = document.getElementById("scene-question");
+
+      // Re-trigger fade animation
+      card.classList.remove("scene-animate");
+      void card.offsetWidth;
+      card.classList.add("scene-animate");
+
+      // Apply theme accents based on scene type (default, bad, true, normal)
+      card.className = "rounded-3xl bg-slate-900/90 shadow-2xl overflow-hidden transition-colors scene-animate border ";
+      subtitle.classList.add("hidden");
+
+      if (scene.type === "bad") {
+        card.className += "border-rose-500/50 shadow-rose-950/30";
+        badge.className = "font-mono-accent text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/40 glitch-accent";
+        question.className = "text-sm font-bold uppercase tracking-wider text-rose-400 mb-3";
+      } else if (scene.type === "true") {
+        card.className += "border-emerald-500/50 shadow-emerald-950/30";
+        badge.className = "font-mono-accent text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/40";
+        question.className = "text-sm font-bold uppercase tracking-wider text-emerald-400 mb-3";
+        if (scene.subtitle) {
+          subtitle.textContent = scene.subtitle;
+          subtitle.className = "font-mono-accent text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-200 border border-emerald-500/30";
+          subtitle.classList.remove("hidden");
+        }
+      } else if (scene.type === "normal") {
+        card.className += "border-amber-500/50 shadow-amber-950/30";
+        badge.className = "font-mono-accent text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/40";
+        question.className = "text-sm font-bold uppercase tracking-wider text-amber-400 mb-3";
+        if (scene.subtitle) {
+          subtitle.textContent = scene.subtitle;
+          subtitle.className = "font-mono-accent text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-200 border border-amber-500/30";
+          subtitle.classList.remove("hidden");
+        }
+      } else {
+        card.className += "border-slate-800";
+        badge.className = "font-mono-accent text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 border border-slate-700";
+        question.className = "text-sm font-bold uppercase tracking-wider text-emerald-400 mb-3";
+      }
+
+      badge.textContent = scene.badge;
+      title.textContent = scene.title;
+      question.textContent = scene.question || "What happens next?";
+
+      // Render Illustration with Smart Extension Fallback (.jpeg -> .jpg -> .png)
+      loadSceneImageWithFallback(scene.image, scene.title);
+
+      // Render Story Paragraphs safely
+      const textContainer = document.getElementById("scene-text");
+      textContainer.innerHTML = "";
+      const paragraphs = scene.text.split("\n\n");
+      paragraphs.forEach(para => {
+        const p = document.createElement("p");
+        // Preserve single line breaks within a paragraph (e.g., phone messages or dialogue)
+        const lines = para.split("\n");
+        lines.forEach((line, idx) => {
+          p.appendChild(document.createTextNode(line));
+          if (idx < lines.length - 1) {
+            p.appendChild(document.createElement("br"));
+          }
+        });
+        textContainer.appendChild(p);
+      });
+
+      // Render Choice Buttons
+      const choicesList = document.getElementById("choices-list");
+      choicesList.innerHTML = "";
+
+      scene.choices.forEach(choice => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+
+        // Style button according to choice role (retry, restart, or standard choice)
+        if (choice.isRetry) {
+          btn.className =
+            "w-full text-left flex items-center gap-3.5 p-4 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 active:scale-[0.99] border border-rose-500/40 text-rose-100 font-semibold transition shadow-sm";
+        } else if (choice.isRestart) {
+          btn.className =
+            "w-full text-left flex items-center gap-3.5 p-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] border border-emerald-400 text-slate-950 font-bold transition shadow-md";
+        } else {
+          btn.className =
+            "w-full text-left flex items-start gap-3.5 p-4 rounded-2xl bg-slate-800/80 hover:bg-slate-800 active:scale-[0.99] border border-slate-700/80 hover:border-emerald-500/50 text-slate-100 font-medium transition shadow-sm group";
+        }
+
+        const badgeSpan = document.createElement("span");
+        if (choice.isRetry) {
+          badgeSpan.className = "font-mono-accent shrink-0 w-8 h-8 rounded-xl bg-rose-500/25 text-rose-200 flex items-center justify-center font-bold text-base";
+        } else if (choice.isRestart) {
+          badgeSpan.className = "font-mono-accent shrink-0 w-8 h-8 rounded-xl bg-slate-950/20 text-slate-950 flex items-center justify-center font-bold text-base";
+        } else {
+          badgeSpan.className = "font-mono-accent shrink-0 w-8 h-8 rounded-xl bg-slate-900 border border-slate-700 group-hover:border-emerald-400/60 group-hover:text-emerald-300 text-slate-300 flex items-center justify-center font-bold text-sm transition";
+        }
+        badgeSpan.textContent = choice.label;
+
+        const textSpan = document.createElement("span");
+        textSpan.className = "text-[16px] sm:text-[17px] leading-snug pt-0.5";
+        textSpan.textContent = choice.text;
+
+        btn.appendChild(badgeSpan);
+        btn.appendChild(textSpan);
+
+        btn.addEventListener("click", () => {
+          if (choice.isRestart) {
+            restartGame();
+          } else {
+            goToScene(choice.next, true);
+          }
+        });
+
+        choicesList.appendChild(btn);
+      });
+    }
+
+    /**
+     * Loads a scene illustration with automatic extension fallback:
+     * 1) Primary path (.jpeg) -> 2) .jpg -> 3) .png -> 4) Stylish placeholder card.
+     */
+    function loadSceneImageWithFallback(primaryPath, altText) {
+      const imgEl = document.getElementById("scene-image");
+      const fallbackEl = document.getElementById("image-fallback");
+      const fallbackText = document.getElementById("fallback-filename");
+
+      const currentToken = ++imageLoadToken;
+      const basePath = primaryPath.replace(/\.(jpeg|jpg|png)$/i, "");
+      const candidates = Array.from(new Set([
+        primaryPath,
+        `${basePath}.jpeg`,
+        `${basePath}.jpg`,
+        `${basePath}.png`
+      ]));
+
+      let attemptIndex = 0;
+
+      fallbackText.textContent = `Illustration: ${primaryPath}`;
+      fallbackEl.classList.add("hidden");
+      imgEl.classList.remove("hidden");
+      imgEl.alt = altText;
+
+      const tryNextCandidate = () => {
+        if (currentToken !== imageLoadToken) return;
+        if (attemptIndex >= candidates.length) {
+          imgEl.classList.add("hidden");
+          fallbackEl.classList.remove("hidden");
+          return;
+        }
+        imgEl.src = candidates[attemptIndex++];
+      };
+
+      imgEl.onload = () => {
+        if (currentToken !== imageLoadToken) return;
+        imgEl.classList.remove("hidden");
+        fallbackEl.classList.add("hidden");
+      };
+
+      imgEl.onerror = () => {
+        if (currentToken !== imageLoadToken) return;
+        tryNextCandidate();
+      };
+
+      tryNextCandidate();
+    }
+
+    /* =====================================================================
+       6. ENDINGS COLLECTION MODAL & TOAST
+    ===================================================================== */
+    function renderEndingsModal() {
+      const mainContainer = document.getElementById("modal-main-endings");
+      const badContainer = document.getElementById("modal-bad-endings");
+      const progressText = document.getElementById("modal-progress-text");
+
+      mainContainer.innerHTML = "";
+      badContainer.innerHTML = "";
+
+      const unlockedCount = unlockedEndings.size;
+      const totalCount = ENDINGS_CATALOG.length;
+      progressText.textContent = `${unlockedCount} of ${totalCount} endings unlocked`;
+
+      ENDINGS_CATALOG.forEach(item => {
+        const isUnlocked = unlockedEndings.has(item.id);
+        const card = document.createElement("div");
+
+        if (isUnlocked) {
+          const accentClasses =
+            item.style === "bad"
+              ? "bg-rose-500/10 border-rose-500/35 text-rose-100"
+              : item.style === "normal"
+              ? "bg-amber-500/10 border-amber-500/35 text-amber-100"
+              : "bg-emerald-500/10 border-emerald-500/35 text-emerald-100";
+
+          const iconColor =
+            item.style === "bad"
+              ? "text-rose-400"
+              : item.style === "normal"
+              ? "text-amber-400"
+              : "text-emerald-400";
+
+          card.className = `flex items-center justify-between gap-3 p-3 rounded-2xl border ${accentClasses}`;
+          card.innerHTML = `
+            <div class="min-w-0">
+              <p class="text-sm font-semibold truncate">${item.title}</p>
+              <p class="text-xs opacity-75">${item.subtitle}</p>
+            </div>
+            <span class="${iconColor} shrink-0" aria-label="Unlocked">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            </span>
+          `;
+        } else {
+          card.className = "flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-800 bg-slate-950/60 text-slate-500";
+          card.innerHTML = `
+            <div class="min-w-0">
+              <p class="text-sm font-medium">??? (Locked)</p>
+              <p class="text-xs text-slate-600">${item.subtitle}</p>
+            </div>
+            <span class="text-slate-600 shrink-0" aria-label="Locked">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </span>
+          `;
+        }
+
+        if (item.group === "main") {
+          mainContainer.appendChild(card);
+        } else {
+          badContainer.appendChild(card);
+        }
+      });
+    }
+
+    function openEndingsModal() {
+      hideResetConfirm();
+      renderEndingsModal();
+      document.getElementById("endings-modal").classList.remove("hidden");
+    }
+
+    function closeEndingsModal() {
+      document.getElementById("endings-modal").classList.add("hidden");
+      hideResetConfirm();
+    }
+
+    function showResetConfirm() {
+      document.getElementById("reset-progress-default").classList.add("hidden");
+      document.getElementById("reset-progress-confirm").classList.remove("hidden");
+    }
+
+    function hideResetConfirm() {
+      document.getElementById("reset-progress-confirm").classList.add("hidden");
+      document.getElementById("reset-progress-default").classList.remove("hidden");
+    }
+
+    function confirmResetProgress() {
+      unlockedEndings.clear();
+      saveProgress();
+      hideResetConfirm();
+      renderEndingsModal();
+    }
+
+    function showUnlockToast(message) {
+      const toast = document.getElementById("unlock-toast");
+      const toastText = document.getElementById("unlock-toast-text");
+      toastText.textContent = message;
+
+      toast.classList.remove("opacity-0", "translate-y-4");
+      toast.classList.add("opacity-100", "translate-y-0");
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove("opacity-100", "translate-y-0");
+        toast.classList.add("opacity-0", "translate-y-4");
+      }, 2800);
+    }
+
+    /* =====================================================================
+       7. INITIALIZATION & GLOBAL LISTENERS
+    ===================================================================== */
+    // Close modal when clicking on the dark backdrop
+    document.getElementById("endings-modal").addEventListener("click", (event) => {
+      if (event.target.id === "endings-modal") {
+        closeEndingsModal();
+      }
+    });
+
+    // Close modal with Escape key
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closeEndingsModal();
+      }
+    });
+
+    // Stop speech synthesis if the user leaves or reloads the page
+    window.addEventListener("pagehide", stopSpeech);
+
+    // Initialize saved progress and English voices
+    loadProgress();
+    initVoices();
+  </script>
+</body>
+</html>
